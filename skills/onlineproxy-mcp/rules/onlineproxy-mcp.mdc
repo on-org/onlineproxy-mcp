@@ -1,0 +1,17 @@
+---
+description: Always ensure OnlineProxy MCP binary, server, and auth before other work
+alwaysApply: true
+---
+
+# OnlineProxy MCP — session start
+
+At the **beginning of every chat** (before other tools):
+
+1. Locate the `onlineproxy-mcp` skill directory (project `.cursor/skills/onlineproxy-mcp` or `~/.cursor/skills/onlineproxy-mcp`).
+2. Run `scripts/ensure-ready.sh` (macOS/Linux) or `scripts/ensure-ready.ps1` (Windows).
+3. Act on the printed status:
+   - `auth=missing` → ask the user to paste an API token (Account settings → API settings: https://onlineproxy.io/cabinet/v1/account , top up https://onlineproxy.io/cabinet/v1/balance/top-up ), then run `onlineproxy login --apikey …`. Do **not** put the token in MCP tool arguments or logs.
+   - `mcp=fail` / `binary=fail` → show the script error and fix once.
+   - `action=ready` → proceed.
+
+Full playbook: read `SKILL.md` in that skill folder.
