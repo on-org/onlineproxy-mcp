@@ -1,0 +1,607 @@
+# Changelog
+
+Binaries and notes of every release are on [GitHub Releases](https://github.com/on-org/onlineproxy-mcp/releases){rel="&#x22;nofollow&#x22;"}.
+
+## 0.1.0
+
+First release, on [`onlineproxy-rs-api`](https://crates.io/crates/onlineproxy-rs-api){rel="&#x22;nofollow&#x22;"} 0.1.0.
+
+- MCP tools: `get_balance`, `list_proxy_filters`, `list_proxy_tariffs`, `order_proxy`, `list_proxies`, `get_proxy`,
+  `update_proxy`, `rotate_proxy_ip`, `rotate_proxy_city`, `list_fingerprint_profiles`, `set_proxy_fingerprint`.
+- CLI with the same operations and a JSON envelope; system tray, autostart, client config install, agent skill.
+
+
+# CLI
+
+The CLI runs the same operations as the [MCP tools](https://on-org.github.io/onlineproxy-mcp/tools) and prints the same text. Every command has `--help`.
+
+## Account
+
+```bash
+onlineproxy login                   # save the API token (prompted, hidden)
+onlineproxy login --apikey TOKEN    # non-interactive
+onlineproxy logout                  # remove the stored token
+onlineproxy doctor                  # config, token, API reachability, endpoint
+onlineproxy balance
+```
+
+`login` checks the token with the balance request. A token the API rejects (401 / 403) is not saved; on a network
+error the token is saved with a warning.
+
+## Buy
+
+Filters repeat: `--country DE --country US`; omitted = any. `--type private|shared`, `--protocol http|socks5`,
+`--region`, `--city`, `--operator`.
+
+```bash
+onlineproxy filters                         # values on sale
+onlineproxy filters --country DE
+onlineproxy tariffs --country DE --type private
+onlineproxy order --country DE --type private --period 1 --price 2.50   # charges at once
+onlineproxy order --country DE --city-rotation --period 7 --price 12.00
+```
+
+## Proxies
+
+```bash
+onlineproxy proxy list                      # active; --expired for finished ones
+onlineproxy proxy show 1001                 # credentials and settings
+onlineproxy proxy update 1001 --rotate-ip-freq 10 --rotate-city-freq 0
+onlineproxy proxy rotate 1001               # new IP (once per 120 s)
+onlineproxy proxy rotate-city 1001          # another server in the city (once per 180 s)
+onlineproxy proxy fingerprints 1001
+onlineproxy proxy set-fingerprint 1001 windows
+onlineproxy proxy set-fingerprint 1001      # reset to the provider default
+```
+
+## Server and clients
+
+```bash
+onlineproxy mcp                           # start the MCP server (tray where available)
+onlineproxy mcp --bind 127.0.0.1:9000
+onlineproxy mcp --no-tray
+onlineproxy mcp install [--client cursor|vscode|claude|codex|all] [--project|--global]
+onlineproxy mcp autostart install|status|start|uninstall
+```
+
+See [Connect a client](https://on-org.github.io/onlineproxy-mcp/clients) and [Configuration](https://on-org.github.io/onlineproxy-mcp/configuration).
+
+## Settings
+
+```bash
+onlineproxy config show                   # path, base URL, language, token status (never the token)
+onlineproxy config path
+onlineproxy config set --lang ru
+onlineproxy config set --base-url https://onlineproxy.io/api/
+```
+
+## JSON output
+
+`--format json` prints one envelope on stdout, for scripts and integrations:
+
+```bash
+onlineproxy --format json tariffs --country DE
+```
+
+```json
+{
+  "ok": true,
+  "command": "tariffs",
+  "data": {
+    "filter": "country=DE",
+    "tariffs": [
+      { "period": 1, "price": "2.50" },
+      { "period": 7, "price": "12.00" },
+      { "period": 30, "price": "40.00" }
+    ]
+  }
+}
+```
+
+On failure `ok` is `false` and the exit code is non-zero:
+
+```json
+{
+  "ok": false,
+  "command": "order",
+  "error": {
+    "code": "REFUSED",
+    "message": "OnlineProxy API: No proxies available to order (HTTP 400).\nNothing was bought and nothing charged. …"
+  }
+}
+```
+
+`command` is `balance`, `filters`, `tariffs`, `order`, `proxy.list`, `proxy.show`, `proxy.update`, `proxy.rotate`,
+`proxy.rotate-city`, `proxy.fingerprints`, `proxy.set-fingerprint`, `login`, `doctor`, `config.show`, ….
+Error codes: see [MCP tools → Errors](https://on-org.github.io/onlineproxy-mcp/tools#errors).
+
+## Global flags
+
+| Flag                        | Meaning                                                |
+| --------------------------- | ------------------------------------------------------ |
+| `--format text|json`        | Human text (default) or the JSON envelope.             |
+| `--color auto|always|never` | Colors in text output.                                 |
+| `-v`, `--verbose`           | Debug logs on stderr (ignored when `RUST_LOG` is set). |
+| `--no-update-check`         | Skip the daily GitHub release check.                   |
+
+
+# Connect a client
+
+Endpoint: `http://127.0.0.1:8788/mcp` (or the address you pass to `--bind`). The transport is
+[Streamable HTTP](https://modelcontextprotocol.io/specification/2025-03-26/basic/transports#streamable-http){rel="&#x22;nofollow&#x22;"}: one `/mcp`
+endpoint, JSON-RPC over POST, SSE when needed. Clients discover the tools with `tools/list`, so the config only needs
+the URL.
+
+`onlineproxy mcp` must be running while the client works — start it by hand or enable
+[autostart](https://on-org.github.io/onlineproxy-mcp/configuration#autostart).
+
+## Auto-wire
+
+`onlineproxy mcp install` writes the client config for you (it does not start the server):
+
+```bash
+onlineproxy mcp install                                  # Cursor, this project (default)
+onlineproxy mcp install --client cursor --global         # Cursor, all projects
+onlineproxy mcp install --client vscode --project        # VS Code Copilot, this project
+onlineproxy mcp install --client claude --project        # Claude Code, .mcp.json
+onlineproxy mcp install --client all --project           # Cursor + VS Code + Claude project files
+onlineproxy mcp install --client codex --global          # Codex, ~/.codex/config.toml
+```
+
+| Flag                     | Meaning                                                |
+| ------------------------ | ------------------------------------------------------ |
+| `--client`               | `cursor` (default), `vscode`, `claude`, `codex`, `all` |
+| `--project` / `--global` | Project file (default) or user-wide file               |
+| `--dir <path>`           | Project root (default: current directory)              |
+| `--url <url>`            | Endpoint (default `http://127.0.0.1:8788/mcp`)         |
+| `--force`                | Overwrite an existing `onlineproxy` entry              |
+
+The tray menu has the same install items.
+
+## Cursor
+
+| Scope   | File                 | CLI                                                |
+| ------- | -------------------- | -------------------------------------------------- |
+| Project | `.cursor/mcp.json`   | `onlineproxy mcp install`                          |
+| Global  | `~/.cursor/mcp.json` | `onlineproxy mcp install --client cursor --global` |
+
+Or Command Palette → **Open MCP settings** → **Add custom MCP**. The file:
+
+```json
+{
+  "mcpServers": {
+    "onlineproxy": {
+      "type": "http",
+      "url": "http://127.0.0.1:8788/mcp"
+    }
+  }
+}
+```
+
+## Claude Code
+
+| Scope                     | How                                                                                                                                         |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Project (shared via git)  | `onlineproxy mcp install --client claude --project` → `.mcp.json` (same JSON as Cursor)                                                     |
+| Global (all projects)     | `onlineproxy mcp install --client claude --global`, or `claude mcp add --scope user --transport http onlineproxy http://127.0.0.1:8788/mcp` |
+| Local (you, this project) | `claude mcp add --transport http onlineproxy http://127.0.0.1:8788/mcp`                                                                     |
+
+## VS Code (GitHub Copilot)
+
+```bash
+onlineproxy mcp install --client vscode --project
+```
+
+`.vscode/mcp.json` — the root key is `servers`, not `mcpServers`:
+
+```json
+{
+  "servers": {
+    "onlineproxy": {
+      "type": "http",
+      "url": "http://127.0.0.1:8788/mcp"
+    }
+  }
+}
+```
+
+## Codex
+
+```bash
+onlineproxy mcp install --client codex --global
+# or
+codex mcp add onlineproxy --url http://127.0.0.1:8788/mcp
+```
+
+`~/.codex/config.toml`:
+
+```toml
+[mcp_servers.onlineproxy]
+url = "http://127.0.0.1:8788/mcp"
+```
+
+## Claude Desktop / Claude.ai
+
+- A public HTTPS URL: **Settings → Connectors → Add custom connector** and paste the endpoint.
+- A local `http://127.0.0.1/…` URL in `claude_desktop_config.json` is usually not supported (that file is for stdio
+  servers). Use a stdio bridge instead:
+  ```json
+  {
+    "mcpServers": {
+      "onlineproxy": {
+        "command": "npx",
+        "args": ["-y", "mcp-remote", "http://127.0.0.1:8788/mcp", "--transport", "http-only"]
+      }
+    }
+  }
+  ```
+
+## Other clients
+
+Any Streamable HTTP MCP client works with the same URL. The server info is `OnlineProxy`; it offers tools only
+(no resources or prompts) and sends a short playbook in its `instructions`.
+
+## Another machine
+
+The server binds to loopback only. To reach it from another host see
+[network safety](https://on-org.github.io/onlineproxy-mcp/configuration#network-safety): it has no authentication of its own.
+
+
+# Configuration
+
+## API token
+
+Create the token in [Account settings → API settings](https://onlineproxy.io/cabinet/v1/account){rel="&#x22;nofollow&#x22;"} (API access must be
+on; if you set an IP allowlist, add this machine's IP). The server and the CLI read it from,
+in this order:
+
+1. `ONLINEPROXY_APIKEY` (environment);
+2. the config file written by `onlineproxy login`.
+
+It is sent to the API as `Authorization: Bearer <token>`, never in a URL, and never appears in tool arguments, answers
+or logs. A running server re-reads the config on each tool call, so `onlineproxy login` / `logout` take effect without a
+restart.
+
+## Config file
+
+`onlineproxy config path` prints it: `~/.config/onlineproxy/config.json` on Linux,
+`~/Library/Application Support/io.onlineproxy.onlineproxy/config.json` on macOS,
+`%APPDATA%\onlineproxy\onlineproxy\config\config.json` on Windows.
+
+```json
+{
+  "apikey": "…",
+  "base_url": "https://onlineproxy.io/api/",
+  "lang": "en"
+}
+```
+
+| Field      | Default                       | Set with                                                   |
+| ---------- | ----------------------------- | ---------------------------------------------------------- |
+| `apikey`   | —                             | `onlineproxy login` / `onlineproxy logout`                 |
+| `base_url` | `https://onlineproxy.io/api/` | `onlineproxy config set --base-url …`                      |
+| `lang`     | `en`                          | `onlineproxy config set --lang ru` (language of API texts) |
+
+## Environment
+
+| Variable                | Meaning                                                    |
+| ----------------------- | ---------------------------------------------------------- |
+| `ONLINEPROXY_APIKEY`    | API token; overrides the config file.                      |
+| `ONLINEPROXY_NO_UPDATE` | `1` turns off the daily release check.                     |
+| `RUST_LOG`              | Log filter, e.g. `onlineproxy_mcp=debug` (wins over `-v`). |
+
+## Logs
+
+`onlineproxy mcp` logs to stderr at `info`: start-up (bind address, where the token comes from — never the token), and each
+tool call with its duration and result (never credentials or rotation links).
+
+```bash
+onlineproxy mcp                                  # onlineproxy_mcp=info
+onlineproxy -v mcp                               # onlineproxy_mcp=debug
+RUST_LOG=onlineproxy_mcp=debug onlineproxy mcp     # explicit filter
+```
+
+## Autostart
+
+Start the server at login / reboot, the same way on every OS:
+
+| OS      | User (default)                          | `--system`                 |
+| ------- | --------------------------------------- | -------------------------- |
+| Windows | HKCU Run                                | HKLM Run (admin)           |
+| macOS   | LaunchAgent in `~/Library/LaunchAgents` | LaunchDaemon (sudo)        |
+| Linux   | systemd `--user`                        | systemd system unit (sudo) |
+
+```bash
+onlineproxy mcp autostart install               # enable + start in the background
+onlineproxy mcp autostart install --bind 127.0.0.1:8788
+onlineproxy mcp autostart status
+onlineproxy mcp autostart start                 # start now, autostart unchanged
+onlineproxy mcp autostart uninstall
+sudo onlineproxy mcp autostart install --system
+```
+
+The user level runs as you, so `onlineproxy login` and the config keep working.
+
+## System tray
+
+While `onlineproxy mcp` runs, a tray icon shows the balance and the active proxies, and lets you:
+
+- copy a proxy's connect URL (`protocol://login:password@host:port`) or `host:port`;
+- rotate a proxy's IP;
+- install the Cursor / VS Code client config;
+- toggle **Start at login**;
+- **Quit MCP**.
+
+`--no-tray` runs headless (SSH, CI). On Linux the tray needs a desktop session (`DISPLAY` / `WAYLAND_DISPLAY`) and the
+GTK / AppIndicator libraries (`libgtk-3`, `libayatana-appindicator3`); the Linux release binaries are headless.
+
+## Network safety
+
+The MCP endpoint has **no authentication**: anyone who can reach it can spend your balance. It binds to
+`127.0.0.1:8788` and refuses other addresses unless you pass `--allow-remote`:
+
+```bash
+onlineproxy mcp --bind 0.0.0.0:8788 --allow-remote
+```
+
+Do that only behind your own HTTPS and access control (a reverse proxy with auth, a VPN). Requests with a `Host` header
+other than the bind address and loopback are rejected.
+
+
+# Install
+
+Prebuilt binaries for every release are on [GitHub Releases](https://github.com/on-org/onlineproxy-mcp/releases){rel="&#x22;nofollow&#x22;"}.
+The install scripts pick the right one, put `onlineproxy` on disk and print how to connect a client.
+
+| OS      | Targets                                                         |
+| ------- | --------------------------------------------------------------- |
+| macOS   | `aarch64-apple-darwin`, `x86_64-apple-darwin` (with tray)       |
+| Linux   | `x86_64` / `aarch64`, `gnu` or `musl` (headless, no tray)       |
+| Windows | `x86_64-pc-windows-msvc`, `aarch64-pc-windows-msvc` (with tray) |
+
+## macOS and Linux
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/on-org/onlineproxy-mcp/main/install.sh | sh
+```
+
+The script downloads the latest release for your OS and CPU into `~/.local/bin/onlineproxy`. On macOS it ad-hoc signs
+the binary so Gatekeeper lets it run. If `~/.local/bin` is not on `PATH`, it prints the line to add.
+
+| Variable                  | Default                  | Meaning                                                           |
+| ------------------------- | ------------------------ | ----------------------------------------------------------------- |
+| `ONLINEPROXY_INSTALL_DIR` | `~/.local/bin`           | Where to put the binary.                                          |
+| `ONLINEPROXY_LIBC`        | `gnu`                    | Linux only: `musl` for a fully static binary (Alpine, old glibc). |
+| `ONLINEPROXY_MCP_REPO`    | `on-org/onlineproxy-mcp` | Repository to download from.                                      |
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/on-org/onlineproxy-mcp/main/install.sh | ONLINEPROXY_LIBC=musl sh
+```
+
+## Windows
+
+In PowerShell:
+
+```powershell
+irm https://raw.githubusercontent.com/on-org/onlineproxy-mcp/main/install.ps1 | iex
+```
+
+It installs `onlineproxy.exe` into `%LOCALAPPDATA%\onlineproxy\bin` (override with `$env:ONLINEPROXY_INSTALL_DIR`) and adds
+that folder to your user `PATH`. Open a new terminal afterwards.
+
+## Manual download
+
+Download `onlineproxy-<target>.tar.gz` (or `.zip` on Windows) from
+[the latest release](https://github.com/on-org/onlineproxy-mcp/releases/latest){rel="&#x22;nofollow&#x22;"}, unpack it and put `onlineproxy` somewhere on
+`PATH`. Check:
+
+```bash
+onlineproxy --version
+```
+
+## Agent skill
+
+The skill lets the agent install the binary, start the server and ask you for the API token when needed:
+
+```bash
+npx skills add on-org/onlineproxy-mcp                  # this workspace
+npx skills add on-org/onlineproxy-mcp -g               # all projects
+npx skills add on-org/onlineproxy-mcp -a cursor -y     # Cursor only
+```
+
+Open a new agent chat. The skill runs `scripts/ensure-ready` first (binary → MCP up → auth). If there is no API token,
+the agent asks you to paste it and runs `onlineproxy login --apikey …`.
+
+To have the rules in every Cursor chat, copy
+[`skills/onlineproxy-mcp/rules/onlineproxy-mcp.mdc`](https://github.com/on-org/onlineproxy-mcp/blob/main/skills/onlineproxy-mcp/rules/onlineproxy-mcp.mdc){rel="&#x22;nofollow&#x22;"}
+to `.cursor/rules/` of your project, or paste it into **Cursor → Settings → Rules → User Rules**.
+
+## After installing
+
+```bash
+onlineproxy login      # paste the API token
+onlineproxy doctor     # config, token and API reachability
+onlineproxy mcp        # start the server
+```
+
+Then [connect your client](https://on-org.github.io/onlineproxy-mcp/clients).
+
+## Updates
+
+The CLI checks GitHub for a newer release at most once a day and prints the update command. Run the install script
+again to update. Turn the check off with `--no-update-check` or `ONLINEPROXY_NO_UPDATE=1`.
+
+## Uninstall
+
+```bash
+onlineproxy mcp autostart uninstall    # if you enabled autostart
+onlineproxy logout                     # remove the stored token
+rm ~/.local/bin/onlineproxy
+```
+
+On Windows delete `%LOCALAPPDATA%\onlineproxy\bin\onlineproxy.exe`. The config file location is printed by
+`onlineproxy config path`.
+
+
+# MCP tools
+
+Every tool answers with plain text written for the agent: the data, the ids in `[brackets]` and what to do next.
+A failed call is an MCP tool error (`isError: true`) whose text gives the API message, the field errors and the next
+step; it is not a protocol error. Arguments are camelCase JSON.
+
+Ids in `[brackets]` are proxy ids (`proxyId`). Never invent them — take them from `order_proxy` or `list_proxies`.
+Money is USD as decimal strings (`"2.50"`).
+
+## Agent flows
+
+Buy:
+
+```text
+get_balance
+→ list_proxy_filters(country?, city?, …)        values on sale
+→ list_proxy_tariffs(same filters)              periods and prices
+→ confirm period and price with the user
+→ order_proxy(same filters, period, price)      charges the balance
+→ give the user the Connect line
+```
+
+Manage:
+
+```text
+list_proxies → get_proxy(proxyId)
+→ rotate_proxy_ip(proxyId)                      once per 120 s
+→ update_proxy(proxyId, rotateIpFreq?, rotateCityFreq?)
+```
+
+| Tool                                                                                               | Kind    | Spends                    |
+| -------------------------------------------------------------------------------------------------- | ------- | ------------------------- |
+| [`get_balance`](https://on-org.github.io/onlineproxy-mcp/#get_balance)                             | account | —                         |
+| [`list_proxy_filters`](https://on-org.github.io/onlineproxy-mcp/#list_proxy_filters)               | catalog | —                         |
+| [`list_proxy_tariffs`](https://on-org.github.io/onlineproxy-mcp/#list_proxy_tariffs)               | catalog | —                         |
+| [`order_proxy`](https://on-org.github.io/onlineproxy-mcp/#order_proxy)                             | buy     | charges the price at once |
+| [`list_proxies`](https://on-org.github.io/onlineproxy-mcp/#list_proxies)                           | proxies | —                         |
+| [`get_proxy`](https://on-org.github.io/onlineproxy-mcp/#get_proxy)                                 | proxies | —                         |
+| [`update_proxy`](https://on-org.github.io/onlineproxy-mcp/#update_proxy)                           | proxies | —                         |
+| [`rotate_proxy_ip`](https://on-org.github.io/onlineproxy-mcp/#rotate_proxy_ip)                     | proxies | —                         |
+| [`rotate_proxy_city`](https://on-org.github.io/onlineproxy-mcp/#rotate_proxy_city)                 | proxies | —                         |
+| [`list_fingerprint_profiles`](https://on-org.github.io/onlineproxy-mcp/#list_fingerprint_profiles) | proxies | —                         |
+| [`set_proxy_fingerprint`](https://on-org.github.io/onlineproxy-mcp/#set_proxy_fingerprint)         | proxies | —                         |
+
+Nothing is cached: every call goes to the API, so `list_proxy_tariffs` always shows the price `order_proxy` accepts.
+
+## Filters
+
+`list_proxy_filters`, `list_proxy_tariffs` and `order_proxy` take the same optional filters; each is a list, omitted
+or empty = any:
+
+| Argument   | Values                                                                 |
+| ---------- | ---------------------------------------------------------------------- |
+| `country`  | ISO 3166-1 alpha-2, e.g. `["DE"]`                                      |
+| `region`   | region names from `list_proxy_filters`                                 |
+| `city`     | city names from `list_proxy_filters` (without the country in brackets) |
+| `operator` | operator names from `list_proxy_filters`                               |
+| `type`     | `private` (one user per proxy), `shared`                               |
+| `protocol` | `http`, `socks5`                                                       |
+
+## get_balance
+
+The account balance in USD. No arguments.
+
+```text
+Balance: $97.50 USD
+
+Catalog tools are free. order_proxy charges the tariff price at once (no refund).
+Top up: https://onlineproxy.io/cabinet/v1/balance/top-up
+```
+
+## list_proxy_filters
+
+The values proxies on sale have, narrowed by the [filters](https://on-org.github.io/onlineproxy-mcp/#filters) passed.
+
+```text
+Proxies on sale for filter: any
+country: DE, US
+region: Land Berlin, New York
+city: Berlin (DE), New York (US)
+operator: Vodafone (DE), Verizon (US)
+type: private, shared
+protocol: http, socks5
+```
+
+## list_proxy_tariffs
+
+Rental periods (days) with the current minimum price for the [filters](https://on-org.github.io/onlineproxy-mcp/#filters). Empty when nothing matches.
+
+```text
+Tariffs for filter: country=DE
+- period 1 day(s): price $2.50
+- period 7 day(s): price $12.00
+- period 30 day(s): price $40.00
+```
+
+## order_proxy
+
+Buys one proxy. **Spends balance**: the price is charged at once and not refunded. The tool is marked not read-only and
+not idempotent, so clients ask before running it; the agent is told to confirm period and price with the user.
+
+| Argument                                                     | Required |                                                            |
+| ------------------------------------------------------------ | -------- | ---------------------------------------------------------- |
+| [filters](https://on-org.github.io/onlineproxy-mcp/#filters) | no       | the same as for `list_proxy_tariffs`                       |
+| `cityRotation`                                               | no       | `true` — only proxies with server rotation within the city |
+| `period`                                                     | yes      | days, one of `list_proxy_tariffs`                          |
+| `price`                                                      | yes      | that period's price unchanged, e.g. `"2.50"`               |
+
+Answers with the proxy: id, `Connect: protocol://login:password@host:port`, location, type, validity, rotation
+settings and the rotation link. Refusals (HTTP 400: nothing matches, the price is not the current one, low balance)
+charge nothing and say to re-read `list_proxy_tariffs` / `get_balance`.
+
+## list_proxies
+
+Active proxies, or finished ones with `expired: true`: id, host\:port, protocol, location, type and end date. No
+credentials — `get_proxy` shows them.
+
+## get_proxy
+
+One proxy (`proxyId`) with credentials, validity, IP and city rotation settings and the rotation link (secret: anyone
+with it can change the IP).
+
+## update_proxy
+
+`proxyId` plus at least one of:
+
+| Argument         |                                                                                                   |
+| ---------------- | ------------------------------------------------------------------------------------------------- |
+| `rotateIpFreq`   | automatic IP rotation every N minutes, 0–60; `0` off                                              |
+| `rotateCityFreq` | automatic city rotation every N hours: `0`, `2`, `8`, `12`, `24`; only proxies with city rotation |
+
+Answers with the updated proxy. Invalid values come back as a validation error listing the field.
+
+## rotate_proxy_ip
+
+A new IP for `proxyId` now, by the proxy's rotation link. Queued: the IP changes within seconds and open connections
+may drop. Once per 120 s per proxy; earlier calls answer a rate-limit error with the seconds to wait. Proxies without
+a rotation link cannot rotate on demand (the answer says so).
+
+## rotate_proxy_city
+
+Moves `proxyId` to another server in the same city. Only proxies with city rotation; once per 180 s per proxy.
+
+## list_fingerprint_profiles
+
+The TCP-fingerprint profiles a private proxy (`proxyId`) can use and the current one.
+
+## set_proxy_fingerprint
+
+Sets `profile` (one of `list_fingerprint_profiles`) on `proxyId`; omit `profile` to reset to the provider default.
+
+## Errors
+
+| Code         | HTTP     | Meaning / next step                                                                                      |
+| ------------ | -------- | -------------------------------------------------------------------------------------------------------- |
+| `AUTH`       | 401, 403 | Token missing or wrong, API access off, or this IP not allowed — check API settings, `onlineproxy login` |
+| `BANNED`     | 456      | The account is banned                                                                                    |
+| `NOT_FOUND`  | 404      | No such proxy — `list_proxies`                                                                           |
+| `VALIDATION` | 422      | The fields listed are invalid                                                                            |
+| `RATE_LIMIT` | 429      | Too many calls or a rotation cooldown — wait the seconds given                                           |
+| `REFUSED`    | 400      | The API refused (no stock, wrong price, low balance, expired proxy, unsupported feature)                 |
+| `API_ERROR`  | other    | Temporary server error — retry once                                                                      |

@@ -1,0 +1,16 @@
+# onlineproxy-mcp
+
+> Local MCP server (Streamable HTTP) and CLI for OnlineProxy: buy, manage and rotate mobile proxies from AI agents.
+
+## Documentation Sets
+
+- [onlineproxy-mcp — full docs](https://on-org.github.io/onlineproxy-mcp/llms-full.txt): Complete documentation of the OnlineProxy MCP server and CLI.
+
+## Documentation
+
+- [Changelog](https://on-org.github.io/onlineproxy-mcp/raw/changelog.md): Release notes of onlineproxy-mcp.
+- [CLI](https://on-org.github.io/onlineproxy-mcp/raw/cli.md): The MCP tools from the terminal — onlineproxy balance, tariffs, order, proxy — with a stable JSON envelope for scripts.
+- [Connect a client](https://on-org.github.io/onlineproxy-mcp/raw/clients.md): Point Cursor, Claude Code, VS Code Copilot, Codex, Claude Desktop or any Streamable HTTP MCP client at onlineproxy mcp.
+- [Configuration](https://on-org.github.io/onlineproxy-mcp/raw/configuration.md): API token, config file and environment, logs, autostart, the system tray and network safety of onlineproxy mcp.
+- [Install](https://on-org.github.io/onlineproxy-mcp/raw/install.md): Install the onlineproxy binary on macOS, Linux or Windows, or let your agent do it with the agent skill.
+- [MCP tools](https://on-org.github.io/onlineproxy-mcp/raw/tools.md): The 11 tools of onlineproxy mcp — inputs, answers, errors and the agent flows for buying and managing proxies.
